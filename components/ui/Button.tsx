@@ -12,7 +12,7 @@ interface ButtonProps {
   variant?: ButtonVariant;
   disabled?: boolean;
   loading?: boolean;
-  style?: ViewStyle;
+  style?: ViewStyle | ViewStyle[];
   textStyle?: TextStyle;
   iconLeft?: React.ReactNode;
 }
@@ -100,7 +100,7 @@ export const Button: React.FC<ButtonProps> = ({
               styles.baseText, 
               vStyles.text, 
               isButtonDisabled && styles.disabledText,
-              iconLeft && { marginLeft: 8 },
+              iconLeft ? { marginLeft: 8 } : undefined,
               textStyle
             ]}
           >

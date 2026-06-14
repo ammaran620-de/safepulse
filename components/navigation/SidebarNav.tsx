@@ -43,8 +43,7 @@ export const SidebarNav: React.FC = () => {
             <TouchableOpacity
               key={item.path}
               onPress={() => handlePress(item.path)}
-              onMouseEnter={Platform.OS === 'web' ? () => setHoveredPath(item.path) : undefined}
-              onMouseLeave={Platform.OS === 'web' ? () => setHoveredPath(null) : undefined}
+              {...(Platform.OS === 'web' ? { onMouseEnter: () => setHoveredPath(item.path), onMouseLeave: () => setHoveredPath(null) } : {}) as any}
               style={[
                 styles.navItem,
                 isActive && styles.activeItem,
@@ -77,8 +76,7 @@ export const SidebarNav: React.FC = () => {
         <View style={styles.divider} />
         <TouchableOpacity
           onPress={() => handlePress('/settings')}
-          onMouseEnter={Platform.OS === 'web' ? () => setHoveredPath('/settings') : undefined}
-          onMouseLeave={Platform.OS === 'web' ? () => setHoveredPath(null) : undefined}
+          {...(Platform.OS === 'web' ? { onMouseEnter: () => setHoveredPath('/settings'), onMouseLeave: () => setHoveredPath(null) } : {}) as any}
           style={[
             styles.navItem,
             pathname === '/settings' && styles.activeItem,

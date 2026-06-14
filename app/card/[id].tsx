@@ -1,7 +1,8 @@
 // app/card/[id].tsx
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View, Text, ScrollView, TextInput, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
+import * as Location from 'expo-location';
 import { ShieldAlert, ArrowLeft, Lock, CheckCircle, MapPin, Heart, AlertTriangle, Compass } from 'lucide-react-native';
 
 import { Colors } from '../../constants/colors';
@@ -140,40 +141,24 @@ export default function PublicCardScreen() {
     }
   };
 
-  const detectLocation = () => {
+  const detectLocation = async () => {
     setGpsLoading(true);
     setGpsSuccess(false);
-
-    if (Platform.OS === 'web') {
-      if ('geolocation' in navigator) {
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            setLatitude(position.coords.latitude);
-            setLongitude(position.coords.longitude);
-            setGpsLoading(false);
-            setGpsSuccess(true);
-          },
-          (error) => {
-            console.warn('Geolocation blocked or error:', error);
-            // Fallback mock location to ensure tests pass gracefully
-            setLatitude(31.5204);
-            setLongitude(74.3587);
-            setGpsLoading(false);
-            setGpsSuccess(true);
-          },
-          { enableHighAccuracy: true, timeout: 8000 }
-        );
-      } else {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        showToast('Location permission denied. Please enable it in Settings.');
         setGpsLoading(false);
+        return;
       }
-    } else {
-      // Native mock fallback
-      setTimeout(() => {
-        setLatitude(31.5204);
-        setLongitude(74.3587);
-        setGpsLoading(false);
-        setGpsSuccess(true);
-      }, 1000);
+      const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      setLatitude(loc.coords.latitude);
+      setLongitude(loc.coords.longitude);
+      setGpsSuccess(true);
+    } catch (e) {
+      showToast('Could not get location. Please try again.');
+    } finally {
+      setGpsLoading(false);
     }
   };
 
@@ -537,7 +522,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: Spacing[6],
     backgroundColor: '#FFFFFF',
-    minHeight: '100vh' as any,
   },
   loadingText: {
     fontSize: 14,
@@ -549,7 +533,7 @@ const styles = StyleSheet.create({
     padding: Spacing[4],
     alignItems: 'center',
     backgroundColor: Colors.bgSubtle,
-    minHeight: '100vh' as any,
+    flexGrow: 1,
   },
   pageCard: {
     width: '100%',

@@ -17,14 +17,22 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.safepulse.client"
+      "bundleIdentifier": "app.safepulse.client",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "SafePulse needs your location to share it with emergency contacts during an emergency.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "SafePulse needs your location to share it with emergency contacts during an emergency."
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/logo.png",
         "backgroundColor": "#FFFFFF"
       },
-      "package": "app.safepulse.client"
+      "package": "app.safepulse.client",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
     },
     "web": {
       "favicon": "./assets/images/logo.png",
@@ -32,7 +40,13 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "SafePulse needs your location to share with emergency contacts."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

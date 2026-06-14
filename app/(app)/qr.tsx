@@ -1,6 +1,6 @@
 // app/(app)/qr.tsx
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import * as Clipboard from 'expo-clipboard';
 import * as Print from 'expo-print';
@@ -34,40 +34,17 @@ export default function QRScreen() {
 
   const handleCopyLink = async () => {
     const url = getQRUrl();
-    if (Platform.OS === 'web') {
-      try {
-        await navigator.clipboard.writeText(url);
-        setCopied(true);
-        showToast('Link copied to clipboard!', 'success');
-        setTimeout(() => setCopied(false), 2000);
-      } catch (err) {
-        showToast('Copy failed', 'danger');
-      }
-    } else {
-      await Clipboard.setStringAsync(url);
-      setCopied(true);
-      showToast('Link copied to clipboard!', 'success');
-      setTimeout(() => setCopied(false), 2000);
-    }
+    await Clipboard.setStringAsync(url);
+    setCopied(true);
+    showToast('Link copied to clipboard!', 'success');
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleShare = async () => {
     try {
-      if (Platform.OS === 'web') {
-        if (navigator.share) {
-          await navigator.share({
-            title: 'My SafePulse Emergency Card',
-            text: 'Scan this sticker card if you find me in distress.',
-            url: getQRUrl(),
-          });
-        } else {
-          handleCopyLink();
-        }
-      } else {
-        await Sharing.shareAsync(getQRUrl());
-      }
+      await Sharing.shareAsync(getQRUrl());
     } catch (e) {
-      console.error('Sharing failed', e);
+      showToast('Sharing not available on this device.', 'danger');
     }
   };
 

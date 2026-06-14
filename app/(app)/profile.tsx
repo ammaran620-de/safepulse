@@ -351,19 +351,13 @@ export default function ProfileScreen() {
           </View>
           <View style={styles.textareaWrapper}>
             <TextInput
-              style={styles.textarea}
+              style={[styles.textarea, Platform.OS === 'web' && { outlineWidth: 0 } as any]}
               placeholder="Allergies, chronic illness, blood details..."
               placeholderTextColor={Colors.textTertiary}
               multiline={true}
               maxLength={500}
               value={medicalNotes}
               onChangeText={setMedicalNotes}
-              // web custom layout support
-              {...Platform.select({
-                web: {
-                  style: { outlineWidth: 0, minHeight: 80, borderStyle: 'none' }
-                }
-              })}
             />
           </View>
         </View>

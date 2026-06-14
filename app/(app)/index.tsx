@@ -1,8 +1,8 @@
 // app/(app)/index.tsx
 import React, { useEffect, useState, useCallback } from 'react';
-import { StyleSheet, View, Text, ScrollView, RefreshControl, TouchableOpacity, Share, Platform } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, RefreshControl, TouchableOpacity, Share } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Bell, QrCode, Download, Share2, ShieldAlert, Scan, MessageSquare, PhoneCall, MapPin } from 'lucide-react-native';
+import { Bell, Download, Share2 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import QRCode from 'react-native-qrcode-svg';
 
@@ -76,9 +76,8 @@ export default function Dashboard() {
           table: 'alerts',
           filter: `user_id=eq.${user.id}`,
         },
-        (payload) => {
+        () => {
           showToast('New emergency alert received!', 'warning');
-          // Reload dashboard data instantly
           fetchDashboardData();
         }
       )
@@ -98,7 +97,7 @@ export default function Dashboard() {
   };
 
   const getQRValue = () => {
-    const baseUrl = process.env.EXPO_PUBLIC_APP_URL || 'https://safepulse.app';
+    const baseUrl = (process.env.EXPO_PUBLIC_APP_URL as string | undefined) ?? 'https://safepulse.app';
     return `${baseUrl}/card/${user?.qr_unique_id}`;
   };
 
@@ -114,12 +113,7 @@ export default function Dashboard() {
   };
 
   const handleDownload = () => {
-    // Scaffold file download notification for demo purposes
-    if (Platform.OS === 'web') {
-      showToast('Sticker download started!', 'success');
-    } else {
-      showToast('PNG card downloaded to photo library!', 'success');
-    }
+    showToast('Use the QR tab to share or download your sticker.', 'info');
   };
 
   const renderStats = () => {

@@ -50,7 +50,7 @@ export const Toast: React.FC = () => {
         return {
           bg: Colors.successLight,
           border: Colors.success,
-          text: Colors.successDark || '#047857',
+          text: '#047857',
           Icon: CheckCircle,
         };
       case 'danger':
@@ -124,14 +124,7 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.08,
         shadowRadius: 10,
-        position: 'fixed',
-        top: 20,
-        left: '50%',
-        right: 'auto',
-        transform: [{ translateX: '-50%' }],
-        width: 400,
-        maxWidth: '90%',
-      }
+      } as any
     }),
   },
   pressArea: {
