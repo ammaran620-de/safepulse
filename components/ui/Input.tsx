@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, TextInput, TextInputProps, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Text, TextInput, TextInputProps, TouchableOpacity, ViewStyle } from 'react-native';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { Colors } from '../../constants/colors';
 import { Typography } from '../../constants/typography';
 import { Radius, Spacing } from '../../constants/spacing';
 
-interface InputProps extends TextInputProps {
+interface InputProps extends Omit<TextInputProps, 'style'> {
   label: string;
   error?: string | null;
   iconLeft?: React.ReactNode;
   secureTextEntry?: boolean;
+  style?: ViewStyle;
 }
 
 export const Input: React.FC<InputProps> = ({
@@ -30,13 +31,13 @@ export const Input: React.FC<InputProps> = ({
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
       
-      <View 
+      <View
         style={[
           styles.inputWrapper,
           isFocused && styles.inputFocused,
           !!error && styles.inputError,
           style
-        ]}
+        ] as any}
       >
         {iconLeft && <View style={styles.leftIconContainer}>{iconLeft}</View>}
         
