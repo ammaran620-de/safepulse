@@ -1,515 +1,866 @@
 # SafePulse — Secure Emergency Contact System
 
-SafePulse is a privacy-first emergency contact card gateway. It lets strangers reach your guardians during an emergency — without ever seeing their real phone number or email address. The stranger scans a QR card, sends a message or shares a location, and SafePulse relays it to the right people through an encrypted, anonymised pipeline.
+SafePulse is a full-stack mobile application that lets you store your emergency contacts securely and share them via a QR code sticker. When someone scans your QR code (on your car, wallet, helmet, or bag), they can instantly send a message, request a callback, or share your location — all without needing an account. Your real contact details are always encrypted and never exposed publicly.
 
 ---
 
 ## Table of Contents
 
-1. [How It Works](#how-it-works)
-2. [Architecture Overview](#architecture-overview)
+1. [What Does SafePulse Do?](#what-does-safepulse-do)
+2. [How It Works — Step by Step](#how-it-works--step-by-step)
 3. [Tech Stack](#tech-stack)
 4. [Project Structure](#project-structure)
-5. [Security Model](#security-model)
-6. [API Reference](#api-reference)
-7. [Frontend Screens](#frontend-screens)
-8. [Database Schema](#database-schema)
-9. [Quick Start — Local Development](#quick-start--local-development)
+5. [Backend — FastAPI](#backend--fastapi)
+6. [Frontend — React Native / Expo](#frontend--react-native--expo)
+7. [Database Schema](#database-schema)
+8. [Full API Reference](#full-api-reference)
+9. [Security Model](#security-model)
 10. [Environment Variables](#environment-variables)
-11. [Production Setup (Supabase)](#production-setup-supabase)
-12. [Docker Deployment](#docker-deployment)
-13. [Running Tests](#running-tests)
+11. [Running Locally](#running-locally)
+12. [Running on Your Phone (Expo Go)](#running-on-your-phone-expo-go)
+13. [Pushing to GitHub](#pushing-to-github)
+14. [Key Design Decisions](#key-design-decisions)
 
 ---
 
-## How It Works
+## What Does SafePulse Do?
 
-1. A **guardian** signs up, adds up to 5 emergency contacts, and prints or shares their SafePulse QR card.
-2. A **stranger** who finds them in an emergency scans the QR code in any camera app — no account required.
-3. The stranger sees a masked contact card (`h****@gmail.com`, `+1 ***-***-1234`) and can:
-   - Send a free-text message
-   - Request a callback by sharing their own phone number
-   - Share their GPS location
-4. SafePulse encrypts the action log, sends an email alert and a push notification to every emergency contact, and logs the event for the guardian to review later.
+Imagine you are in a road accident and you are unconscious. A bystander finds your wallet and sees a QR code sticker. They scan it with their phone:
 
-At no point does the stranger see any real PII. All contact details are stored AES-256-GCM encrypted at rest.
+- They see your name, blood group, and medical notes
+- They see a list of your emergency contacts (names and relations only — emails and phones are hidden)
+- They can send a message like "There has been an accident at X location"
+- They can request a callback — entering their own phone number so your contacts can call them back
+- They can share your exact GPS location
+
+All of this happens without the bystander ever seeing your contacts' real phone numbers or email addresses. Your contacts receive the alert instantly via email and push notification.
 
 ---
 
-## Architecture Overview
+## How It Works — Step by Step
 
-```
-┌─────────────────────────────────────────────────┐
-│  Expo / React Native (iOS · Android · Web)       │
-│  Expo Router  ·  Zustand  ·  Supabase JS         │
-└────────────────────┬────────────────────────────┘
-                     │ HTTPS / REST
-┌────────────────────▼────────────────────────────┐
-│  FastAPI  (Python 3.11+)                         │
-│  Auth · Card · Actions · Dashboard               │
-│  Contacts · Profile · QR · Notifications         │
-├──────────────────────────────────────────────────┤
-│  Services                                        │
-│  AES-256-GCM Encryption  ·  Email (Resend)       │
-│  Push Notifications (FCM)  ·  Masking            │
-├──────────────────────────────────────────────────┤
-│  Database                                        │
-│  Development: SQLite (aiosqlite)                 │
-│  Production:  Supabase PostgreSQL + RLS          │
-└──────────────────────────────────────────────────┘
-```
+### As the App Owner (You)
+1. Sign up and create your profile (name, blood group, medical notes)
+2. Add up to 5 emergency contacts (name, relation, email, phone)
+3. Your contacts are encrypted with AES-256-GCM and stored securely
+4. Go to the QR screen — download or print your unique QR sticker
+5. Stick it on your car, helmet, wallet, or bag
+6. Every time someone scans it, you see it in your dashboard
+
+### As a Visitor (Someone Who Scans Your QR)
+1. Scan the QR code with any phone camera or Expo Go
+2. See your public emergency card (name, blood group, notes, masked contacts)
+3. Choose an action:
+   - **Send Message** — type a note, it goes to a specific contact via email
+   - **Request Callback** — enter phone number, all contacts are notified
+   - **Share Location** — GPS coordinates sent to all contacts
+4. Done — no login required, no app install required
+
+### Behind the Scenes
+- Backend decrypts contact emails server-side
+- Sends email via Resend API
+- Sends push notification via Firebase FCM
+- Logs the alert (scan, message, callback, location) in the database
+- Rate limits visitors by IP to prevent abuse
 
 ---
 
 ## Tech Stack
 
 ### Frontend
-
-| Layer | Technology |
-|---|---|
-| Framework | Expo 51 / React Native 0.74 |
-| Language | TypeScript 5.3 |
-| Routing | Expo Router 3.5 (file-based) |
-| State | Zustand 4.5 |
-| Auth client | Supabase JS 2.43 |
-| Secure storage | expo-secure-store |
-| QR rendering | react-native-qrcode-svg |
-| Icons | Lucide React Native |
-| Styling | Tailwind CSS (NativeWind) |
+| Technology | Version | Purpose |
+|-----------|---------|---------|
+| React Native | 0.81.5 | Cross-platform mobile UI |
+| Expo | 54.0.0 | Build tooling, native APIs |
+| Expo Router | 6.x | File-based navigation |
+| TypeScript | 5.9 | Type safety |
+| Zustand | 4.x | Global state management |
+| expo-secure-store | 15.x | Encrypted token storage |
+| expo-location | 19.x | Native GPS access |
+| expo-image-picker | 17.x | Profile photo upload |
+| expo-sharing | 14.x | Native share sheet |
+| expo-clipboard | 8.x | Copy to clipboard |
+| react-native-qrcode-svg | 6.x | QR code rendering |
+| lucide-react-native | 0.395 | Icons |
+| Plus Jakarta Sans | — | Custom font |
 
 ### Backend
-
-| Layer | Technology |
-|---|---|
-| Framework | FastAPI 0.110+ |
-| Server | Uvicorn 0.28+ |
-| ORM | SQLAlchemy 2.0 (async) |
-| DB drivers | asyncpg (Postgres), aiosqlite (SQLite) |
-| Validation | Pydantic 2.6+ |
-| Encryption | cryptography 42 (AES-256-GCM) |
-| Email | Resend API (httpx) |
-| Push | Firebase Admin SDK 6.4 |
-| Testing | pytest + pytest-asyncio |
+| Technology | Purpose |
+|-----------|---------|
+| FastAPI (Python) | Async REST API framework |
+| SQLAlchemy + aiosqlite | ORM, SQLite in dev mode |
+| asyncpg + Supabase | PostgreSQL in production |
+| Supabase Auth | User authentication (JWT) |
+| Resend API | Transactional email delivery |
+| Firebase Admin SDK | Push notifications (FCM) |
+| Python cryptography | AES-256-GCM encryption |
+| Pydantic v2 | Settings validation |
 
 ### Infrastructure
-
-| Concern | Technology |
-|---|---|
-| Local database | SQLite (auto-created) |
-| Production database | Supabase PostgreSQL |
-| Row-level security | Supabase RLS policies |
-| Containerisation | Docker + docker-compose |
-| PaaS deploy | Render / Heroku (Procfile included) |
+| Service | Purpose | Cost |
+|---------|---------|------|
+| Supabase | Auth + PostgreSQL + Storage | Free tier |
+| Resend | Email delivery | Free tier (100/day) |
+| Firebase FCM | Push notifications | Free |
+| SQLite | Local dev database | Free |
+| ngrok | Tunnel for local testing | Free tier |
 
 ---
 
 ## Project Structure
 
 ```
-Safepulse/
-├── app/                        # Expo Router screens
-│   ├── index.tsx               # Root (redirects to login or dashboard)
-│   ├── +not-found.tsx          # 404 handler
-│   ├── (auth)/                 # Unauthenticated routes
-│   │   ├── login.tsx
-│   │   └── signup.tsx
-│   ├── (app)/                  # Protected routes (tab shell)
-│   │   ├── index.tsx           # Dashboard
-│   │   ├── alerts.tsx          # Alert history
-│   │   ├── contacts.tsx        # Emergency contacts
-│   │   ├── profile.tsx         # Profile settings
-│   │   ├── qr.tsx              # QR management
-│   │   └── settings.tsx        # App settings
+SafePulse/
+│
+├── app/                          # Expo Router screens
+│   ├── _layout.tsx               # Root layout (splash screen + auth check)
+│   ├── +not-found.tsx            # 404 screen
+│   ├── (auth)/                   # Unauthenticated screens
+│   │   ├── _layout.tsx
+│   │   ├── login.tsx             # Login screen
+│   │   └── signup.tsx            # Signup screen
+│   ├── (app)/                    # Authenticated screens
+│   │   ├── _layout.tsx           # App shell with navigation
+│   │   ├── index.tsx             # Dashboard (home)
+│   │   ├── alerts.tsx            # Activity feed
+│   │   ├── contacts.tsx          # Manage emergency contacts
+│   │   ├── qr.tsx                # QR code display
+│   │   ├── profile.tsx           # User profile
+│   │   └── settings.tsx          # App settings
 │   └── card/
-│       └── [id].tsx            # Public QR scan view (no auth required)
+│       ├── [id].tsx              # PUBLIC emergency card (no login needed)
+│       └── index.tsx             # QR scanner
 │
-├── components/
-│   ├── ui/                     # Reusable primitives (Button, Input, Card…)
-│   ├── navigation/             # AdaptiveShell, BottomNav, SidebarNav
-│   └── dashboard/              # AlertFeedItem
+├── backend/                      # FastAPI backend
+│   ├── main.py                   # App entry point, CORS, router registration
+│   ├── config.py                 # Settings (env vars, Pydantic)
+│   ├── database.py               # SQLAlchemy engine, Supabase client
+│   ├── dependencies.py           # Auth middleware, rate limiter
+│   ├── models/                   # SQLAlchemy ORM models
+│   │   ├── user.py               # users table
+│   │   ├── contact.py            # emergency_contacts table
+│   │   ├── alert.py              # alerts table
+│   │   └── auth.py               # fcm_tokens + mock_auth tables
+│   ├── routers/                  # API route handlers
+│   │   ├── auth.py               # /auth/* endpoints
+│   │   ├── card.py               # /card/{id} public endpoint
+│   │   ├── actions.py            # /actions/* visitor actions
+│   │   ├── contacts.py           # /contacts/* CRUD
+│   │   ├── dashboard.py          # /dashboard/* stats + feed
+│   │   ├── profile.py            # /profile/* user profile
+│   │   ├── qr.py                 # /qr/* QR management
+│   │   └── notifications.py      # /notifications/* FCM tokens
+│   └── services/                 # Business logic
+│       ├── encryption_service.py  # AES-256-GCM encrypt/decrypt
+│       ├── masking_service.py     # Mask email/phone for public display
+│       ├── notification_service.py # Orchestrate email + push
+│       ├── fcm_service.py        # Firebase push notifications
+│       └── resend_service.py     # Email via Resend
 │
-├── constants/                  # endpoints.ts, colors.ts, typography.ts…
-├── hooks/                      # useResponsive
-├── stores/                     # authStore.ts, uiStore.ts (Zustand)
-├── lib/                        # api.ts (HTTP client), supabase.ts
-├── utils/                      # masking.ts
+├── components/                   # Reusable UI components
+│   ├── navigation/
+│   │   ├── AdaptiveShell.tsx     # Responsive layout (mobile/desktop)
+│   │   ├── BottomNav.tsx         # Mobile tab bar
+│   │   └── SidebarNav.tsx        # Desktop sidebar
+│   ├── dashboard/
+│   │   └── AlertFeedItem.tsx     # Alert card in feed
+│   └── ui/
+│       ├── Avatar.tsx            # Profile photo
+│       ├── Badge.tsx             # Status/relation badge
+│       ├── Button.tsx            # Button component
+│       ├── Card.tsx              # Container card
+│       ├── Input.tsx             # Text input
+│       ├── Modal.tsx             # Dialog
+│       ├── MaskableField.tsx     # Masked email/phone with reveal
+│       ├── Toast.tsx             # Notification popup
+│       ├── Shimmer.tsx           # Loading skeleton
+│       ├── StatCard.tsx          # Stat display card
+│       ├── CountdownText.tsx     # Countdown timer
+│       ├── EmptyState.tsx        # No data placeholder
+│       └── Divider.tsx           # Horizontal divider
 │
-├── backend/
-│   ├── main.py                 # FastAPI app, CORS, startup hooks
-│   ├── config.py               # Pydantic settings (reads .env)
-│   ├── database.py             # Dual SQLite / Supabase engine
-│   ├── dependencies.py         # Auth guard, rate limiter
-│   ├── requirements.txt
-│   ├── Dockerfile
-│   ├── docker-compose.yml
-│   ├── Procfile
-│   ├── models/                 # SQLAlchemy ORM
-│   │   ├── user.py
-│   │   ├── contact.py
-│   │   ├── alert.py
-│   │   └── auth.py             # FCM token model
-│   ├── routers/
-│   │   ├── auth.py             # /auth/*
-│   │   ├── card.py             # /card/{id}
-│   │   ├── actions.py          # /actions/*
-│   │   ├── dashboard.py        # /dashboard/*
-│   │   ├── contacts.py         # /contacts/*
-│   │   ├── profile.py          # /profile/*
-│   │   ├── qr.py               # /qr/*
-│   │   └── notifications.py    # /notifications/*
-│   ├── services/
-│   │   ├── encryption_service.py
-│   │   ├── masking_service.py
-│   │   ├── resend_service.py
-│   │   ├── fcm_service.py
-│   │   └── notification_service.py
-│   └── tests/
-│       ├── test_api_endpoints.py
-│       ├── test_encryption.py
-│       └── test_masking.py
+├── constants/
+│   ├── colors.ts                 # Full design system (colors)
+│   ├── endpoints.ts              # All API endpoint paths
+│   ├── spacing.ts                # Padding, margin, border radius
+│   ├── typography.ts             # Font sizes, weights
+│   └── shadows.ts                # Elevation shadows
 │
-├── schema.sql                  # PostgreSQL schema (RLS, triggers, indexes)
-├── .env.template               # Env variable template
-├── app.json                    # Expo app metadata
-├── package.json
-└── tailwind.config.js
+├── stores/
+│   ├── authStore.ts              # Auth state (token, user, login/logout)
+│   └── uiStore.ts                # UI state (toast notifications)
+│
+├── lib/
+│   ├── api.ts                    # apiRequest() wrapper with auth headers
+│   └── supabase.ts               # Supabase client init
+│
+├── hooks/
+│   └── useResponsive.ts          # Screen size detection hook
+│
+├── assets/
+│   └── images/
+│       ├── logo.png              # App logo
+│       └── logo-white.png        # White logo for splash
+│
+├── .env                          # Environment variables (never commit)
+├── app.json                      # Expo configuration
+├── package.json                  # Frontend dependencies
+├── tsconfig.json                 # TypeScript config
+├── schema.sql                    # Database schema
+├── safepulse.db                  # Local SQLite database (dev only)
+├── LOCAL_TESTING.md              # Local setup guide
+└── README.md                     # This file
+```
+
+---
+
+## Backend — FastAPI
+
+### Entry Point (`backend/main.py`)
+
+The FastAPI app starts here. It:
+- Configures CORS to allow requests from Expo (localhost:8081, localhost:19006)
+- Registers all 8 routers under their prefixes
+- On startup, auto-creates SQLite tables in mock/dev mode
+- Exposes `GET /health` to check database, Resend, and FCM connectivity
+
+### Configuration (`backend/config.py`)
+
+Uses Pydantic `BaseSettings` to load all config from environment variables. Loads `backend/.env` first (highest priority), then root `.env`. Key settings:
+
+- `ENVIRONMENT` — `development` or `production`
+- `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY`
+- `DATABASE_URL` — SQLAlchemy async format (`postgresql+asyncpg://...`)
+- `ENCRYPTION_KEY` — 64-character hex string (32 bytes for AES-256)
+- `RESEND_API_KEY` — For email delivery
+- `FIREBASE_CREDENTIALS_JSON` — Path to or JSON content of service account
+
+### Mock Mode (Local Development)
+
+When `SUPABASE_URL` contains `your-project` (the default placeholder), the backend automatically switches to **mock mode**:
+- Uses SQLite instead of PostgreSQL
+- Accepts `mock-token-{auth_id}` as valid JWT tokens
+- Creates a `mock_auth` table for local user management
+- No Supabase account required for development
+
+### Authentication (`backend/dependencies.py`)
+
+Every protected endpoint uses the `get_current_user` dependency:
+1. Extract `Bearer {token}` from the `Authorization` header
+2. In mock mode: validate against `mock_auth` table
+3. In production: call Supabase Auth API to verify JWT
+4. Return the user's profile from the `users` table
+
+### Rate Limiting
+
+In-memory rate limiter keyed by `(client_ip, endpoint)`:
+- Card scan: 30 requests per hour
+- Send message / request callback: 3 requests per hour
+- Share location: 5 requests per hour
+
+---
+
+## Frontend — React Native / Expo
+
+### Routing
+
+Uses Expo Router v6 (file-based routing, similar to Next.js). Two route groups:
+
+- `(auth)/` — Shown only to unauthenticated users (login, signup)
+- `(app)/` — Shown only to authenticated users (dashboard, contacts, etc.)
+- `card/[id]` — Public route, no authentication required
+
+### State Management
+
+**authStore** (Zustand) manages:
+- `token` — JWT stored in SecureStore (iOS/Android) or localStorage (web)
+- `user` — Cached user profile (name, blood group, qr_unique_id, etc.)
+- `isAuthenticated` — Drives route group selection
+- Actions: `login()`, `logout()`, `loadAuth()`, `updateUser()`
+
+**uiStore** (Zustand) manages:
+- Toast notifications (success, warning, danger, info)
+- Shown globally via the `Toast` component in the root layout
+
+### Screens
+
+| Screen | What It Shows |
+|--------|--------------|
+| **Login** | Email + password form, link to signup |
+| **Signup** | Name, email, password, blood group, medical notes, Create Account button |
+| **Dashboard** | 4 stat cards (scans, messages, callbacks, locations), recent alert feed, QR code preview |
+| **Alerts** | Full paginated activity feed, filter buttons by alert type, mark-read functionality |
+| **Contacts** | List of up to 5 emergency contacts with masked email/phone, add/edit/delete/reorder |
+| **QR Code** | Large QR code display, copy link button, share button, regenerate button |
+| **Profile** | Edit name/blood group/medical notes, upload profile photo, change password |
+| **Public Card** | Visitor view — name, blood group, notes, masked contacts, action buttons |
+
+### Navigation
+
+- **Mobile:** Bottom tab bar (Dashboard, Alerts, QR, Contacts, Profile)
+- **Tablet/Desktop:** Left sidebar with the same items + Settings at the bottom
+- Adaptive via `AdaptiveShell` which detects screen width
+
+### Design System
+
+All colors, spacing, and typography are defined in `/constants`:
+
+```
+Brand Blue:     #1D4ED8
+Text Dark:      #0F172A
+Text Mid:       #475569
+Text Light:     #94A3B8
+Scan Blue:      #1D4ED8
+Message Teal:   #0D9488
+Callback Green: #059669
+Location Amber: #D97706
+Masked Violet:  #7C3AED
+```
+
+Font: **Plus Jakarta Sans** (400 Regular, 600 SemiBold, 700 Bold)
+
+---
+
+## Database Schema
+
+```sql
+-- Registered users
+CREATE TABLE users (
+    id            TEXT PRIMARY KEY,        -- UUID
+    auth_id       TEXT UNIQUE NOT NULL,    -- From Supabase Auth
+    name          TEXT NOT NULL,
+    blood_group   TEXT,
+    medical_notes TEXT,
+    profile_photo TEXT,                    -- URL to Supabase Storage
+    qr_unique_id  TEXT UNIQUE NOT NULL,    -- 8-char code for QR URL
+    created_at    DATETIME DEFAULT now(),
+    updated_at    DATETIME DEFAULT now()
+);
+
+-- Emergency contacts (PII encrypted at rest)
+CREATE TABLE emergency_contacts (
+    id              TEXT PRIMARY KEY,
+    user_id         TEXT NOT NULL REFERENCES users(id),
+    name            TEXT NOT NULL,
+    relation        TEXT NOT NULL,         -- Mother|Father|Guardian|Sibling|Doctor|Friend|Other
+    encrypted_email TEXT NOT NULL,         -- AES-256-GCM encrypted
+    encrypted_phone TEXT NOT NULL,         -- AES-256-GCM encrypted
+    order_index     INTEGER DEFAULT 0,
+    created_at      DATETIME DEFAULT now()
+);
+
+-- Activity log (every scan, message, callback, location)
+CREATE TABLE alerts (
+    id             TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL REFERENCES users(id),
+    alert_type     TEXT NOT NULL,          -- scan|message|callback|location
+    location_lat   REAL,
+    location_lng   REAL,
+    stranger_note  TEXT,                   -- Message content
+    stranger_phone TEXT,                   -- Visitor phone (for callback)
+    stranger_ip    TEXT,                   -- Visitor IP address
+    is_read        BOOLEAN DEFAULT FALSE,
+    created_at     DATETIME DEFAULT now()
+);
+
+-- Firebase push notification tokens
+CREATE TABLE fcm_tokens (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id),
+    token      TEXT NOT NULL,
+    platform   TEXT NOT NULL,             -- android|ios|web
+    created_at DATETIME DEFAULT now(),
+    UNIQUE(user_id, token)
+);
+
+-- Mock auth table (development only, not used in production)
+CREATE TABLE mock_auth (
+    auth_id       TEXT PRIMARY KEY,
+    email         TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL
+);
+```
+
+---
+
+## Full API Reference
+
+### Public Endpoints (No Auth Required)
+
+#### `GET /health`
+Check backend status.
+```json
+{
+  "status": "ok",
+  "environment": "development",
+  "services": { "database": true, "resend": true, "fcm": false }
+}
+```
+
+#### `POST /auth/signup`
+Create a new account.
+```json
+// Request
+{
+  "name": "Ali Khan",
+  "email": "ali@example.com",
+  "password": "secret123",
+  "blood_group": "B+",
+  "medical_notes": "Allergic to penicillin"
+}
+
+// Response
+{
+  "token": "eyJ...",
+  "user": { "id": "...", "name": "Ali Khan", "qr_unique_id": "XK3P9MNQ" }
+}
+```
+
+#### `POST /auth/login`
+```json
+// Request
+{ "email": "ali@example.com", "password": "secret123" }
+
+// Response
+{ "token": "eyJ...", "user": { ... } }
+```
+
+#### `GET /card/{unique_id}`
+Public emergency card. Rate limited to 30 requests per hour per IP.
+```json
+// Response
+{
+  "name": "Ali Khan",
+  "blood_group": "B+",
+  "medical_notes": "Allergic to penicillin",
+  "profile_photo": "https://...",
+  "contacts": [
+    {
+      "id": "...",
+      "name": "Sara Khan",
+      "relation": "Mother",
+      "masked_email": "sa••••@gmail.com",
+      "masked_phone": "+92 ••••••••67"
+    }
+  ]
+}
+```
+
+#### `POST /actions/send-message`
+Rate limited to 3 requests per hour per IP.
+```json
+// Request
+{
+  "unique_id": "XK3P9MNQ",
+  "contact_id": "...",
+  "message": "Your friend needs help at Main Street"
+}
+
+// Response
+{ "success": true, "message": "Message sent successfully" }
+```
+
+#### `POST /actions/request-callback`
+Rate limited to 3 requests per hour per IP.
+```json
+// Request
+{ "unique_id": "XK3P9MNQ", "visitor_phone": "+923001234567" }
+```
+
+#### `POST /actions/send-location`
+Rate limited to 5 requests per hour per IP.
+```json
+// Request
+{ "unique_id": "XK3P9MNQ", "latitude": 33.6844, "longitude": 73.0479 }
+```
+
+---
+
+### Authenticated Endpoints (Bearer Token Required)
+
+Add this header to every request: `Authorization: Bearer {your_token}`
+
+#### `GET /auth/me`
+Returns the current user's full profile.
+
+#### `POST /auth/change-password`
+```json
+{ "current_password": "oldpass", "new_password": "newpass123" }
+```
+
+#### `GET /contacts`
+List all emergency contacts with masked email and phone.
+```json
+[
+  {
+    "id": "...",
+    "name": "Sara Khan",
+    "relation": "Mother",
+    "masked_email": "sa••••@gmail.com",
+    "masked_phone": "+92 ••••••••67",
+    "order_index": 0
+  }
+]
+```
+
+#### `GET /contacts/{id}/reveal`
+Get the real decrypted email and phone for one contact (authenticated owner only).
+```json
+{ "email": "sara@gmail.com", "phone": "+923001234567" }
+```
+
+#### `POST /contacts`
+Add a new contact. Maximum 5 contacts per user.
+```json
+{
+  "name": "Sara Khan",
+  "relation": "Mother",
+  "email": "sara@gmail.com",
+  "phone": "+923001234567"
+}
+```
+
+#### `PUT /contacts/{id}`
+Update an existing contact's details.
+
+#### `DELETE /contacts/{id}`
+Delete a contact and re-index the remaining ones.
+
+#### `PUT /contacts/reorder/bulk`
+Change the display order of contacts.
+```json
+{
+  "order": [
+    { "id": "contact-1-id", "order_index": 0 },
+    { "id": "contact-2-id", "order_index": 1 }
+  ]
+}
+```
+
+#### `GET /dashboard/stats`
+```json
+{ "scans": 42, "messages": 5, "callbacks": 2, "locations": 1, "unread": 3 }
+```
+
+#### `GET /dashboard/alerts?page=1&limit=20&type=message`
+Paginated alert feed. Optional `type` filter: `scan`, `message`, `callback`, `location`.
+
+#### `POST /dashboard/alerts/mark-read`
+```json
+{ "alert_ids": ["alert-uuid-1", "alert-uuid-2"], "mark_all": false }
+```
+
+#### `GET /profile`
+Full user profile including email from Supabase Auth.
+
+#### `PUT /profile`
+```json
+{ "name": "Ali Khan", "blood_group": "B+", "medical_notes": "Updated notes" }
+```
+
+#### `POST /profile/photo`
+Upload profile photo as `multipart/form-data` with field name `file`.
+
+#### `DELETE /profile/account`
+Permanently delete the account and all associated data. Irreversible.
+```json
+{ "confirmation": "DELETE" }
+```
+
+#### `GET /qr`
+```json
+{ "qr_unique_id": "XK3P9MNQ", "card_url": "https://safepulse.app/card/XK3P9MNQ" }
+```
+
+#### `POST /qr/regenerate`
+Generate a new random QR ID. The old QR sticker will stop working.
+
+#### `POST /notifications/register-token`
+Register a device for push notifications.
+```json
+{ "token": "fcm_device_token_here", "platform": "android" }
 ```
 
 ---
 
 ## Security Model
 
-### PII Encryption at Rest
+| Layer | What Is Protected | How |
+|-------|------------------|-----|
+| Authentication | All private endpoints | Supabase JWT verified on every request |
+| PII Encryption | Contact emails and phones | AES-256-GCM, unique nonce per field |
+| Public Masking | Visitor-facing card | Partial display only (`sa••••@gmail.com`) |
+| Rate Limiting | Card scan, visitor actions | In-memory per-IP counters with hourly windows |
+| Token Storage | JWT on device | iOS Keychain / Android Keystore via SecureStore |
+| Secrets | API keys, encryption key | `.env` files, excluded from git |
+| IP Logging | Every visitor action | Stored in alerts for owner review |
 
-Every emergency contact's email and phone number is encrypted with **AES-256-GCM** before being written to the database.
+### How AES-256-GCM Encryption Works
 
-- A 12-byte cryptographically random nonce is generated per encryption call.
-- The nonce is prepended to the ciphertext and the whole value is base64-encoded.
-- Decryption is only performed server-side on an authenticated `/reveal` endpoint call.
-
-### Display Masking
-
-The frontend and the public card endpoint only ever receive masked values:
-- Email: `h****@gmail.com`
-- Phone: `+1 ***-***-1234`
-
-Raw values never leave the backend except over an authenticated, audited reveal call.
-
-### Rate Limiting
-
-Public endpoints are protected by an IP-based rate limiter to prevent abuse:
-
-| Endpoint | Limit |
-|---|---|
-| `GET /card/{id}` | 30 requests / hour / IP |
-| `POST /actions/send-message` | 3 requests / hour / IP |
-| `POST /actions/request-callback` | 3 requests / hour / IP |
-| `POST /actions/send-location` | 5 requests / hour / IP |
-
-### Email Privacy
-
-All alert emails are sent **from** `noreply@safepulse.app` and have `reply_to` set to the same address. Replying to an alert email does not leak the guardian's real address.
-
-### Row-Level Security
-
-In production, every Supabase table has RLS policies enabled. Users can only read and write their own rows; service-role operations bypass RLS only for the backend.
-
----
-
-## API Reference
-
-All endpoints are served at `http://localhost:8002` in development. Interactive docs are available at `/docs` (Swagger UI) and `/redoc`.
-
-### Auth — `/auth`
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/auth/signup` | — | Register with email, password, name, blood group, medical notes |
-| POST | `/auth/login` | — | Login, returns JWT token |
-| GET | `/auth/me` | Required | Get current user profile |
-| POST | `/auth/change-password` | Required | Change password |
-
-### Card — `/card`
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/card/{unique_id}` | — | Fetch masked emergency card (rate-limited, logs scan alert) |
-
-### Actions — `/actions`
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/actions/send-message` | — | Send a text message to all emergency contacts |
-| POST | `/actions/request-callback` | — | Request a callback; share your phone number |
-| POST | `/actions/send-location` | — | Share GPS coordinates (generates Google Maps link) |
-
-All action endpoints require the guardian's `qr_unique_id` in the request body.
-
-### Dashboard — `/dashboard`
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/dashboard/stats` | Required | Alert counts by type and unread count |
-| GET | `/dashboard/alerts` | Required | Paginated alert feed (filterable by type) |
-| POST | `/dashboard/alerts/mark-read` | Required | Mark alerts read (by ID list or all) |
-
-### Contacts — `/contacts`
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/contacts` | Required | List contacts (masked) |
-| POST | `/contacts` | Required | Create contact (encrypted, max 5) |
-| PUT | `/contacts/{id}` | Required | Update contact |
-| PUT | `/contacts/reorder/bulk` | Required | Reorder contacts |
-| GET | `/contacts/{id}/reveal` | Required | Decrypt and reveal real email/phone |
-| DELETE | `/contacts/{id}` | Required | Delete contact |
-
-### Profile — `/profile`
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/profile` | Required | Get profile |
-| PUT | `/profile` | Required | Update name, blood group, medical notes |
-| POST | `/profile/photo` | Required | Upload profile photo |
-| DELETE | `/profile/account` | Required | Delete account (cascades) |
-
-### QR — `/qr`
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/qr` | Required | Get QR details and scan URL |
-| POST | `/qr/regenerate` | Required | Generate new QR ID (invalidates old) |
-
-### Notifications — `/notifications`
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| POST | `/notifications/register-token` | Required | Register FCM device token |
-
-### Health
-
-| Method | Path | Description |
-|---|---|---|
-| GET | `/health` | Returns status of database, Resend, and FCM services |
-
----
-
-## Frontend Screens
-
-### Public
-
-| Screen | Route | Description |
-|---|---|---|
-| Splash | `/` | Redirects to login or dashboard based on auth state |
-| Emergency Card | `/card/[id]` | Public view shown when a QR code is scanned |
-| 404 | `*` | Not-found fallback |
-
-### Auth Group
-
-| Screen | Route | Description |
-|---|---|---|
-| Login | `/(auth)/login` | Email / password login |
-| Sign Up | `/(auth)/signup` | Registration with medical details |
-
-### App Group (requires authentication)
-
-| Screen | Route | Description |
-|---|---|---|
-| Dashboard | `/(app)/` | QR code, stats (scans / messages / callbacks / locations), recent alerts |
-| Alerts | `/(app)/alerts` | Full alert history with type filter tabs |
-| Contacts | `/(app)/contacts` | Manage up to 5 emergency contacts |
-| Profile | `/(app)/profile` | Edit medical info, photo upload, delete account |
-| QR | `/(app)/qr` | View, share, download, regenerate QR |
-| Settings | `/(app)/settings` | Notification preferences, account info |
-
-The layout adapts automatically: a **bottom tab bar** on mobile and a **sidebar** on wider screens via `AdaptiveShell`.
-
----
-
-## Database Schema
-
-### Tables
-
-| Table | Purpose |
-|---|---|
-| `users` | Guardian profiles: name, blood group, medical notes, QR ID, photo URL |
-| `emergency_contacts` | Up to 5 contacts per user; email and phone stored AES-256-GCM encrypted |
-| `alerts` | Immutable log of every scan, message, callback, and location event |
-| `fcm_tokens` | Firebase device tokens for push notifications (unique per user+token) |
-
-### Key Design Decisions
-
-- All primary keys are UUIDs generated server-side (compatible with both SQLite and PostgreSQL).
-- `updated_at` timestamps are maintained by a PostgreSQL trigger (`set_updated_at`).
-- Indexes on `users.qr_unique_id` (public lookup hot path), `alerts.user_id`, and `alerts.created_at`.
-- RLS is enabled on every table; the backend uses the `service_role` key to bypass policies where needed.
-
----
-
-## Quick Start — Local Development
-
-### Prerequisites
-
-- Python 3.11+
-- Node.js 18+ and npm
-- Git
-
-### 1. Clone and configure
-
-```bash
-git clone https://github.com/your-org/safepulse.git
-cd safepulse
-cp .env.template .env
+```
+plaintext: "sara@gmail.com"
+       ↓
+Generate random 12-byte nonce
+       ↓
+Encrypt with AES-256-GCM using ENCRYPTION_KEY (32 bytes)
+       ↓
+Store: base64(nonce + ciphertext + auth_tag)
+       ↓
+Stored in DB: "rK9mXp2...base64string..."
 ```
 
-Edit `.env` and set at minimum:
-
-```env
-ENCRYPTION_KEY=<64-char hex string>   # see note below
-EXPO_PUBLIC_API_URL=http://localhost:8002
-PORT=8002
-```
-
-To generate a secure encryption key:
-
-```python
-python -c "import secrets; print(secrets.token_hex(32))"
-```
-
-### 2. Start the backend
-
-```powershell
-pip install -r backend/requirements.txt
-python -m backend.main
-```
-
-The server starts at `http://localhost:8002`. Swagger UI is at `http://localhost:8002/docs`.
-
-In local mode (no real Supabase credentials) the backend automatically creates a SQLite database at `safepulse.db` and seeds it with a demo user.
-
-### 3. Start the frontend
-
-```bash
-npm install
-npm run web
-```
-
-The app opens at `http://localhost:8081`.
+Decryption only happens server-side — either when the authenticated owner clicks "Reveal", or when the backend needs to send a notification email to a contact.
 
 ---
 
 ## Environment Variables
 
-Full reference for `.env` (copy from `.env.template`):
-
+### Root `.env`
 ```env
-# === Server ===
-PORT=8002
+# Backend server
+PORT=8000
 ENVIRONMENT=development
 APP_URL=http://localhost:8081
 
-# === Frontend ===
-EXPO_PUBLIC_API_URL=http://localhost:8002
-
-# === Database ===
-# Leave as-is for local SQLite mode. Replace with real URL for Supabase.
+# Database (SQLite auto-used in dev when SUPABASE_URL is placeholder)
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/postgres
 
-# === Supabase (production) ===
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+# Supabase (leave as placeholder for mock/dev mode — no account needed)
+SUPABASE_URL=https://your-project-id.supabase.co
+SUPABASE_ANON_KEY=your_anon_key_here
+SUPABASE_SERVICE_ROLE_KEY=your_service_role_key_here
 
-# === Security ===
-# 64-char hex string (32 bytes) — required
-ENCRYPTION_KEY=your-64-char-hex-key
+# Frontend (EXPO_PUBLIC_ prefix = visible to the Expo client)
+EXPO_PUBLIC_API_URL=http://localhost:8000
+EXPO_PUBLIC_APP_URL=http://localhost:8081
+EXPO_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=your_anon_key_here
+```
 
-# === Email (optional — demo mode if blank) ===
-RESEND_API_KEY=re_xxxxxxxxxxxx
-RESEND_FROM_EMAIL=noreply@safepulse.app
+### `backend/.env` (higher priority, backend only)
+```env
+# 64-character hex string — generate with:
+# python -c "import secrets; print(secrets.token_hex(32))"
+ENCRYPTION_KEY=your_64_char_hex_key_here
+
+# Resend email — free tier only delivers to verified email until domain is set up
+RESEND_API_KEY=re_your_resend_api_key
+RESEND_FROM_EMAIL=onboarding@resend.dev
 RESEND_FROM_NAME=SafePulse Emergency
 
-# === Push Notifications (optional — demo mode if blank) ===
-FIREBASE_CREDENTIALS_JSON={"type":"service_account",...}
+# Firebase — optional, push notifications disabled if missing
+FIREBASE_CREDENTIALS_JSON=./firebase-service-account.json
 ```
 
-The backend detects **mock mode** when `SUPABASE_URL` contains `your-project` or `localhost`. In this mode it uses SQLite and skips Supabase auth, which is safe for local development.
+Neither `.env` file is committed to git. The `.gitignore` excludes both.
 
 ---
 
-## Production Setup (Supabase)
+## Running Locally
 
-1. Create a project at [supabase.com](https://supabase.com).
-2. Go to **Project Settings → API** and copy:
-   - Project URL
-   - `anon` public key
-   - `service_role` secret key (backend only — never expose to the client)
-3. Update `.env`:
-   ```env
-   SUPABASE_URL=https://<project-id>.supabase.co
-   SUPABASE_ANON_KEY=<anon-key>
-   SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
-   DATABASE_URL=postgresql+asyncpg://postgres.<project-id>:<password>@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
-   ```
-4. Open **Supabase → SQL Editor**, paste the contents of `schema.sql`, and click **Run**. This creates all tables, RLS policies, indexes, and triggers.
-5. Restart the backend. It will detect live credentials and switch from SQLite to PostgreSQL automatically.
+### Prerequisites
+- Python 3.11+
+- Node.js 18+
+- npm
 
-For email alerts, create a free account at [resend.com](https://resend.com) and set `RESEND_API_KEY`.
+### 1. Clone the Repository
+```bash
+git clone https://github.com/ammaran620-de/safepulse.git
+cd safepulse
+```
 
-For push notifications, create a Firebase project, download the service account JSON, and set `FIREBASE_CREDENTIALS_JSON`.
+### 2. Set Up Environment Variables
+
+For local development, leave `SUPABASE_URL` as the placeholder — this activates mock mode (SQLite + mock auth, no cloud needed).
+
+The minimum you need in `backend/.env`:
+```env
+ENCRYPTION_KEY=0719120c7de87b3a295d0bc64fba4c19c1e855b38c22a211c2eb2eaab1aceddd
+RESEND_API_KEY=re_your_key_here
+RESEND_FROM_EMAIL=onboarding@resend.dev
+RESEND_FROM_NAME=SafePulse Emergency
+```
+
+### 3. Install Backend Dependencies
+```bash
+pip install fastapi uvicorn sqlalchemy aiosqlite asyncpg supabase cryptography httpx python-dotenv firebase-admin resend pydantic-settings
+```
+
+### 4. Start the Backend
+```bash
+python -m backend.main
+```
+
+Backend runs at `http://localhost:8000`.
+Verify it works: open `http://localhost:8000/health` — should return `{"status":"ok", ...}`
+
+### 5. Install Frontend Dependencies
+```bash
+npm install
+```
+
+### 6. Start the Frontend (Web)
+```bash
+npx expo start --web
+```
+
+Opens at `http://localhost:8081` in your browser.
 
 ---
 
-## Docker Deployment
+## Running on Your Phone (Expo Go)
 
-A `Dockerfile` and `docker-compose.yml` are provided in the `backend/` directory.
+### Requirements
+- Expo Go app installed from Play Store or App Store (SDK 54)
+- Backend running and reachable from your phone
+
+### Step 1 — Expose Backend via ngrok
+
+Your phone cannot reach `localhost` on your PC. Use ngrok to create a public URL:
+
+1. Sign up at ngrok.com (free)
+2. Install ngrok from the Microsoft Store
+3. Run: `ngrok config add-authtoken YOUR_TOKEN`
+4. Run: `ngrok http 8000`
+5. Copy the `https://xxxx.ngrok-free.dev` URL
+6. Update your `.env`:
+```env
+EXPO_PUBLIC_API_URL=https://xxxx.ngrok-free.dev
+```
+
+### Step 2 — Start Expo
 
 ```bash
-# Build and run backend only
-cd backend
-docker build -t safepulse-api .
-docker run -p 8002:8002 --env-file ../.env safepulse-api
-
-# Or run with docker-compose (includes a local Postgres instance)
-docker compose up --build
+npx expo start --tunnel --clear
 ```
 
-For Render or Heroku, the `Procfile` at `backend/Procfile` is already configured:
+If tunnel fails, connect your phone to the same WiFi as your PC and use:
+```bash
+npx expo start --lan --clear
+```
 
-```
-web: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
-```
+### Step 3 — Open in Expo Go
+
+Open Expo Go on your phone and scan the QR code shown in the terminal.
+
+### Common Errors and Fixes
+
+| Error | Cause | Fix |
+|-------|-------|-----|
+| `Project is incompatible with this version of Expo Go` | SDK version mismatch | Ensure `app.json` sdkVersion is `54.0.0` |
+| `PlatformConstants could not be found` | Stale Metro cache | Run `npx expo start --clear` |
+| `Failed to download remote update` | Phone cannot reach PC | Use `--tunnel` or connect to same WiFi |
+| `Unable to connect to server` | Backend not running or wrong URL | Start backend, update `EXPO_PUBLIC_API_URL` |
+| `Cannot find module react-native-worklets/plugin` | Missing peer dependency | Run `npm install react-native-worklets` |
+| `expo-asset cannot be found` | Missing package | Run `npm install expo-asset` |
 
 ---
 
-## Running Tests
+## Pushing to GitHub
 
 ```bash
-cd backend
-pip install -r requirements.txt
-pytest tests/ -v
+# Stage and commit your changes
+git add .
+git commit -m "your commit message"
+
+# Push to master branch
+git push origin master
+
+# Or push master as main (GitHub default branch)
+git push origin master:main
 ```
-
-The test suite covers:
-- `test_api_endpoints.py` — integration tests for all routers
-- `test_encryption.py` — AES-256-GCM round-trip correctness
-- `test_masking.py` — email and phone masking edge cases
-
-Tests run against a fresh in-memory SQLite instance; no Supabase credentials are required.
 
 ---
 
-## Key File Reference
+## Key Design Decisions
 
-| File | Purpose |
-|---|---|
-| `.env` | All runtime configuration (ports, keys, API credentials) |
-| `constants/endpoints.ts` | Frontend API URL and route constants |
-| `backend/database.py` | Dual SQLite / Supabase database engine |
-| `backend/services/encryption_service.py` | AES-256-GCM encrypt / decrypt |
-| `backend/services/masking_service.py` | Email and phone masking |
-| `backend/services/resend_service.py` | Email alert delivery (Resend API) |
-| `backend/services/fcm_service.py` | Push notification delivery (Firebase) |
-| `backend/services/notification_service.py` | Orchestrates email + push together |
-| `schema.sql` | PostgreSQL schema: tables, RLS, triggers, indexes |
-| `backend/dependencies.py` | FastAPI auth guard and IP rate limiter |
+### Why AES-256-GCM?
+Contact emails and phone numbers are the most sensitive data in the app. If the database is ever leaked, the attacker gets only encrypted blobs — useless without the encryption key which lives only in the server environment variables.
+
+### Why Mock Mode?
+Running Supabase locally requires Docker and significant setup. Mock mode lets any developer clone the repo and start the backend with just Python installed — no cloud accounts needed. It auto-creates a SQLite database on first run.
+
+### Why Rate Limiting Instead of CAPTCHA?
+The public card endpoint needs to work for bystanders in emergencies — adding friction (CAPTCHA, account creation) defeats the purpose. Rate limiting by IP prevents automated abuse while keeping the flow instant for real people in genuine emergencies.
+
+### Why Masked Contacts?
+A bystander scanning your QR code does not need your mother's real phone number. They just need to trigger a notification to her. Masking means even a malicious scanner cannot harvest your contacts' personal information.
+
+### Why expo-location Instead of navigator.geolocation?
+`navigator.geolocation` only works in web browsers. Expo Go on a real phone needs the native `expo-location` API which handles GPS permissions and accuracy correctly on iOS and Android.
+
+### Why Zustand Instead of Redux?
+Zustand requires zero boilerplate. For an app with two simple stores (auth state and toast notifications), Redux would be significant over-engineering. Zustand's store is a plain JavaScript object with actions — easy to read, easy to debug.
+
+---
+
+## Screens Overview
+
+```
+UNAUTHENTICATED
+  Login ──────────────────────────────► Dashboard
+  Signup ─────────────────────────────► Dashboard
+
+AUTHENTICATED
+  Dashboard ──── 4 Stat Cards + Recent Alerts + QR Preview
+  Alerts ──────── Full Feed + Type Filter + Mark Read
+  Contacts ─────── Add / Edit / Delete / Reorder (max 5)
+  QR Code ──────── Display + Copy Link + Share + Regenerate
+  Profile ──────── Edit Info + Upload Photo + Change Password
+  Settings ─────── Logout + Delete Account
+
+PUBLIC (no login required)
+  /card/{id} ──── Emergency Card View
+                  ├── Name, Blood Group, Medical Notes
+                  ├── Masked Contacts List
+                  ├── Send Message Button
+                  ├── Request Callback Button
+                  └── Share Location Button
+```
+
+---
+
+## Notification Flow
+
+```
+Visitor scans card and takes action
+            │
+            ▼
+POST /actions/send-message (or /request-callback, /send-location)
+            │
+            ▼
+Rate limit check by visitor IP
+            │
+            ▼
+Lookup user by QR unique ID
+            │
+            ▼
+Fetch contact from DB → Decrypt email with AES-256-GCM (server-side only)
+            │
+            ├──────────────────────────────────────────────┐
+            ▼                                              ▼
+Send email via Resend API                   Fetch FCM tokens for user
+            │                                              │
+            ▼                                              ▼
+Contact's inbox receives alert         Send push via Firebase FCM
+                                                           │
+                                                           ▼
+                                               Owner's phone notified
+            │
+            ▼
+Log alert in DB (type, visitor IP, data, timestamp)
+            │
+            ▼
+Owner sees new alert in Dashboard / Alerts tab
+```
+
+---
+
+## License
+
+MIT License — free to use, modify, and distribute.
+
+---
+
+*Built with FastAPI + Expo SDK 54 + Supabase + Resend + Firebase FCM.*
+*Zero paid services required for development and testing.*
